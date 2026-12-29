@@ -1,0 +1,55 @@
+# SignRelay
+
+[简体中文](README.zh-CN.md) · [CLI and integration](docs/cli.md) · [Security model](SECURITY.md) · [Development](docs/development.md)
+
+Sign Git commits over SSH, in a container or from a coding agent. SignRelay is a Rust CLI for Windows, macOS and Linux. It asks for the passphrase during setup and delegates actual OpenPGP signing to the installed GnuPG. No desktop, pinentry window or Git hooks are needed.
+
+## Get started
+
+Use Git 2.34+ and GnuPG 2.4+ with a local, passphrase-protected signing key. Install the matching release archive after checking its SHA-256 digest, or run `cargo install --locked --path .` from this repository with Rust 1.88+. Keep the executable at a stable, user-controlled path on PATH. GnuPG must include gpgconf and gpg-connect-agent.
+
+Run these commands as the account that will commit, in the repository on the machine where Git runs.
+
+```sh
+signrelay keys
+signrelay init
+signrelay test
+signrelay status
+```
+
+Choose a signing key if asked. To pin it explicitly, use `signrelay init --key FULL_FINGERPRINT`. For all repositories use `signrelay init --global`. For another repository using the same key, use `signrelay enable --key FULL_FINGERPRINT`.
+
+Commit as usual. With changes staged, try the following.
+
+```sh
+git commit -m "Document remote signing"
+git verify-commit HEAD
+git log -1 --show-signature
+```
+
+This also handles explicit `git tag -s`. SignRelay leaves automatic tag signing unchanged. Hosting services have separate requirements for verified badges, including a matching account and uploaded public key.
+
+## Where the passphrase lives
+
+| Platform | Default preference |
+| --- | --- |
+| Windows | User-scoped DPAPI |
+| macOS | Keychain with interactive authorization disabled |
+| Linux | systemd-creds 256+ user credentials, then an unlocked Secret Service on a local D-Bus session |
+| All | An in-memory signing agent when silent persistence is unavailable at enrollment |
+
+Check the returned `backend`. To require a specific backend, use `--backend` with `dpapi`, `keychain`, `systemd`, `secret-service` or `memory`. A forced backend fails if unavailable. An existing profile never switches stores during signing.
+
+With `memory`, run `signrelay unlock` after restart or agent exit. It can sign beyond GnuPG's own cache lifetime. Persistent credentials require the same OS identity and an accessible vault. SignRelay fails closed when locked or unavailable. The default signing deadline is 15 seconds.
+
+**Any software running as the same account can potentially sign with an unlocked key.** Only enable this on trusted machines and for trusted workloads. Read [SECURITY.md](SECURITY.md) before global use.
+
+## Maintenance
+
+- `signrelay doctor` checks GnuPG discovery and effective Git settings.
+- `signrelay lock` blocks the selected profile and clears its GnuPG cache. `signrelay unlock` reopens it.
+- `signrelay disable` removes the repository include. Use `--global` to remove the user-wide include. Inherited Git settings may still sign.
+- `signrelay forget --key FULL_FINGERPRINT` removes a credential shared across repositories.
+- `signrelay uninstall` removes managed includes across tracked repositories. Add `--purge` to also forget credentials for the current GnuPG home. Remove the executable last.
+
+See the [operations guide](docs/operations.md) for troubleshooting, upgrades, remote clients and platform-specific paths. MIT licensed.
