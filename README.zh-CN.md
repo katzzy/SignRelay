@@ -32,12 +32,14 @@ SignRelay 是一个用于 Git OpenPGP 自动签名的 Rust 命令行工具，支
 
 ```sh
 signrelay keys
-signrelay init
+signrelay enable
 signrelay test
 signrelay status
 ```
 
-按提示选择密钥并输入密码。也可以用 `signrelay init --key 完整指纹` 精确指定密钥。默认只配置当前仓库，显式使用 `signrelay init --global` 才会修改用户级配置。其他仓库要复用已保存的密码，可执行 `signrelay enable --key 完整指纹`。
+按提示选择密钥，也可以用 `signrelay enable --key 完整指纹` 指定密钥。默认只配置当前仓库，使用 `signrelay enable --global` 可启用用户级配置。
+
+每次执行 `enable` 都必须输入 GPG 密码，包括重复启用和在其他仓库启用同一密钥。SignRelay 会用本次输入的密码签署随机数据并验签，成功后才保存凭据并开启 Git 提交签名。日常提交仍然自动签名，无需再次输入密码。
 
 暂存改动后即可正常提交并验证。
 
@@ -58,7 +60,7 @@ git log -1 --show-signature
 | Linux | systemd-creds 256+ 用户凭据，其次是本地 D-Bus 上已解锁的 Secret Service |
 | 以上均不可用 | SignRelay 内存代理 |
 
-检查初始化结果中的 `backend`。通过 `--backend memory` 可主动选择会话模式。指定 `dpapi`、`keychain`、`systemd` 或 `secret-service` 时，指定后端不可用会直接报错。签名阶段不会切换存储方式。
+检查启用结果中的 `backend`。通过 `--backend memory` 可主动选择会话模式。指定 `dpapi`、`keychain`、`systemd` 或 `secret-service` 时，指定后端不可用会直接报错。签名阶段不会切换存储方式。
 
 内存代理存活期间可以持续签名，即使 GPG 缓存已过期。代理退出、主机重启后运行 `signrelay unlock` 重新输入密码。持久化后端需要相同的系统账户及可用的凭据库。签名失败会阻止本次签名提交，默认超时为 15 秒。
 

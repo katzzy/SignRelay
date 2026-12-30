@@ -67,21 +67,28 @@ def exercise():
     run(exe, "--status-fd=2", "-bsau", "0"*40, ok=False)
     run(gpg, "--batch", "--pinentry-mode", "loopback", "--passphrase-fd", "0",
         "--quick-gen-key", "CI <ci@example.invalid>", "ed25519", "sign", "1d", data=pw+b"\n")
-    args = ["init", "--password-stdin", "--non-interactive", "--gpg-path", str(gpg), "--backend", backend]
+    assert cli("init", ok=False)["error"]["code"] == "INVALID_INPUT"
+    args = ["enable", "--password-stdin", "--non-interactive", "--gpg-path", str(gpg), "--backend", backend]
     assert cli(*args, data=b"incorrect\n", ok=False)["error"]["code"] == "GPG"
     assert config.read_bytes() == original
     result = cli(*args, data=pw+b"\r\n")["data"]
     if not windows:
         assert Path(git("config","gpg.openpgp.program").decode().strip()) == installed
-    print("init", result, flush=True)
+    print("enable", result, flush=True)
     key = result["fingerprint"]
     assert result["backend"] == backend
     assert cli("keys")["data"]["keys"][0]["fingerprint"] == key
-    assert cli("init","--non-interactive")["data"]["reused"]
+    assert git("config", "--bool", "commit.gpgsign").strip() == b"true"
     assert cli("status")["data"]["credential_available"]
     assert cli("doctor")["data"]["enabled"]
     assert cli("test")["data"]["verified"]
-    assert cli(*args, data=b"wrong\n", ok=False)["error"]["code"] == "GPG"
+    managed = config.read_bytes()
+    registration, = state.glob(f"*-{key}.json")
+    previous = registration.read_bytes()
+    assert cli("enable","--non-interactive",ok=False)["error"]["code"] == "LOCKED"
+    assert cli("enable","--password-stdin",ok=False)["error"]["code"] == "INVALID_INPUT"
+    assert cli("enable","--password-stdin",data=b"wrong\n",ok=False)["error"]["code"] == "GPG"
+    assert config.read_bytes() == managed and registration.read_bytes() == previous
     commit("signed")
     git("verify-commit", "HEAD")
     git("tag", "-s", "release", "-m", "release")
@@ -95,26 +102,33 @@ def exercise():
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         assert all(pool.map(lambda _:cli("test")["ok"], range(4)))
     cli("lock")
+    head = git("rev-parse","HEAD")
     begin = time.monotonic()
     commit("blocked", ok=False, timeout=6)
     assert time.monotonic()-begin < 6
+    assert git("rev-parse","HEAD") == head
     git("verify-commit", "HEAD")
     cli("unlock", "--password-stdin", data=pw+b"\n")
     commit("again")
     cli("disable")
     assert config.read_bytes() == original
-    cli("enable", "--key", key)
-    cli("enable")
+    assert cli("enable","--key",key,"--non-interactive",ok=False)["error"]["code"] == "LOCKED"
+    assert config.read_bytes() == original
+    cli("enable", "--key", key, "--password-stdin", data=pw)
+    assert cli("enable","--password-stdin",data=pw)["data"]["backend"] == backend
+    assert config.read_bytes().count(b"# SignRelay begin") == 1
     git("config", "user.name", "Changed")
     cli("disable")
     assert git("config", "user.name").strip() == b"Changed"
     assert git("config", "commit.gpgsign").strip() == b"false"
     assert git("config", "gpg.program").strip() == b"unused"
-    cli("enable", "--global", "--key", key)
+    assert cli("enable","--global","--key",key,"--non-interactive",ok=False)["error"]["code"] == "LOCKED"
+    assert not (base/"global").exists()
+    cli("enable", "--global", "--key", key, "--password-stdin", data=pw)
     assert cli("status","--global")["data"]["enabled"]
     cli("disable","--global")
     assert not (base/"global").exists()
-    cli("init", "--backend", "memory", "--password-stdin", data=pw+b"\n")
+    cli("enable", "--backend", "memory", "--password-stdin", data=pw+b"\n")
     assert cli("agent", "status")["data"]["running"]
     run(gpg.with_name("gpgconf"+gpg.suffix), "--kill", "gpg-agent")
     commit("agent")

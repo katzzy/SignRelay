@@ -19,12 +19,12 @@ Run these commands as the account that will commit, in the repository on the mac
 
 ```sh
 signrelay keys
-signrelay init
+signrelay enable
 signrelay test
 signrelay status
 ```
 
-Choose a signing key if asked. To pin it explicitly, use `signrelay init --key FULL_FINGERPRINT`. For all repositories use `signrelay init --global`. For another repository using the same key, use `signrelay enable --key FULL_FINGERPRINT`.
+Choose a signing key if asked, or specify `signrelay enable --key FULL_FINGERPRINT`. Use `signrelay enable --global` for user-wide settings. Every enable operation requires your passphrase, even for a previously registered key. SignRelay signs and verifies a fresh challenge before saving credentials and enabling Git commit signing. Ordinary commits then sign automatically.
 
 Commit as usual. With changes staged, try the following.
 

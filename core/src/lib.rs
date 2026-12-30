@@ -32,7 +32,7 @@ pub enum Error {
     Key,
     #[error("GnuPG failed; check the key, passphrase, loopback support and gpg-connect-agent")]
     Gpg,
-    #[error("credential unavailable; run signrelay unlock or init")]
+    #[error("credential unavailable; run signrelay unlock or enable with a passphrase")]
     Locked,
     #[error("credential backend unavailable or locked")]
     Backend,

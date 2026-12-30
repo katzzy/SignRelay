@@ -10,7 +10,7 @@ Run setup where Git runs. An SSH client, SSH host, WSL distro and container can 
 | macOS | Install GnuPG separately, for example with `brew install gnupg`. State lives in `~/Library/Application Support/SignRelay`. An SSH login may have no unlocked Keychain. |
 | Linux | Install the distribution's GnuPG tools. State lives in `$XDG_DATA_HOME/SignRelay` or `~/.local/share/SignRelay`. Use memory mode on minimal systems. |
 
-Choose the matching installation with `signrelay keys --gpg-path /absolute/path/to/gpg` and use the same override for init. On Windows try `signrelay keys --gpg-path "C:\Program Files\Git\usr\bin\gpg.exe"`. Native Windows GnuPG and Git's MSYS GPG can see different keys. Check the home reported by `doctor`.
+Choose the matching installation with `signrelay keys --gpg-path /absolute/path/to/gpg` and use the same override for `enable`. On Windows try `signrelay keys --gpg-path "C:\Program Files\Git\usr\bin\gpg.exe"`. Native Windows GnuPG and Git's MSYS GPG can see different keys. Check the home reported by `doctor`.
 
 Keep `GNUPGHOME` consistent across setup, agents and Git. Use an absolute path. Changing the environment variable selects a different enrollment namespace, even when an explicit path points to the default home. An absolute `SIGNRELAY_HOME` overrides the state location. Use a private, trusted user directory with Unix mode 0700 or restrictive Windows ACLs. Do not place it in the repository or a synchronized folder.
 
@@ -25,9 +25,9 @@ Memory agents are detached from the CLI, but a session manager, service supervis
 | Symptom | Check |
 | --- | --- |
 | No signing key | Run `signrelay keys` and compare `gpg --list-secret-keys --with-keygrip`. Check subkey capabilities, expiration, agent policy and chosen GPG installation. |
-| Wrong password or GPG failure | Ensure loopback is allowed and the key needs a passphrase. Refresh credentials with `init --backend NAME`. SignRelay leaves GPG configuration untouched. |
+| Wrong password or GPG failure | Ensure loopback is allowed and the key needs a passphrase. Refresh credentials with `enable --backend NAME`. SignRelay leaves GPG configuration untouched. |
 | Signing still disabled | Run `git config --show-origin --get-regexp '^(gpg[.]\|commit[.]gpgsign\|user[.]signingkey)'` or inspect `git config --show-origin --list` locally. Look for later includes, worktree settings and command-line overrides. Never publish raw configuration. |
-| Vault locked or changed | Restore the OS login context, then run `signrelay unlock`. To change stores explicitly, rerun init with a chosen backend. An unavailable old vault may require manual cleanup. |
+| Vault locked or changed | Restore the OS login context, then run `signrelay unlock`. To change stores explicitly, rerun `enable` with a chosen backend. An unavailable old vault may require manual cleanup. |
 | Timeout or stale agent | Check stdin closure, permissions, GPG locks and `agent status`. After a crash, unlock restarts the agent. Ensure no active process owns a lock before manual recovery. |
 | Modified include or moved repository | Disable before moving. If already moved, restore the original path or reconcile the marked SignRelay block manually after backing up Git settings. Review stale .scope records before removing them. |
 | App bypasses signing | Embedded Git implementations may ignore custom signing programs. Explicit `--no-gpg-sign` also bypasses Git signing. Use a server-side policy if signatures are mandatory. |
@@ -44,6 +44,6 @@ Run `signrelay uninstall` to restore Git settings, stop self-installation memory
 
 ## 中文速查
 
-在实际运行 Git 的远程主机或容器内完成初始化，保持账户、GNUPGHOME、SIGNRELAY_HOME 以及代理通信环境一致。Codex 和 Claude Code 直接执行 Git 提交即可。客户端若使用内置 Git 或明确关闭签名，请检查客户端设置。
+在实际运行 Git 的远程主机或容器内运行 `signrelay enable` 并输入密码，保持账户、GNUPGHOME、SIGNRELAY_HOME 以及代理通信环境一致。Codex 和 Claude Code 直接执行 Git 提交即可。客户端若使用内置 Git 或明确关闭签名，请检查客户端设置。
 
-无桌面环境可指定 `signrelay init --backend memory`。SSH 断开后若主机结束了后台进程，重新登录时使用 `signrelay unlock`。凭据库锁定、密钥过期、权限不足或配置冲突时，先运行 `signrelay doctor`，再执行 `signrelay test`。移动仓库或程序前先停用托管配置，保留原始文件以便恢复。
+无桌面环境可指定 `signrelay enable --backend memory`。SSH 断开后若主机结束了后台进程，重新登录时使用 `signrelay unlock`。凭据库锁定、密钥过期、权限不足或配置冲突时，先运行 `signrelay doctor`，再执行 `signrelay test`。移动仓库或程序前先停用托管配置，保留原始文件以便恢复。

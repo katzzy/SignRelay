@@ -29,9 +29,9 @@ struct Cli {
     /// Absolute GnuPG executable path for discovery or enrollment.
     #[arg(long, global = true)]
     gpg_path: Option<PathBuf>,
-    /// Credential backend for init.
-    #[arg(long,global=true,default_value="auto",value_parser=["auto","memory","dpapi","keychain","systemd","secret-service"])]
-    backend: String,
+    /// Backend for enable. Defaults to the key's current backend or auto for new keys.
+    #[arg(long,global=true,value_parser=["auto","memory","dpapi","keychain","systemd","secret-service"])]
+    backend: Option<String>,
     /// Read a single password from a private stdin pipe.
     #[arg(long, global = true)]
     password_stdin: bool,
@@ -41,7 +41,7 @@ struct Cli {
     /// Machine-readable management response.
     #[arg(long, global = true)]
     json: bool,
-    /// Sign deadline in seconds, saved at initialization.
+    /// Signing deadline in seconds, saved by enable.
     #[arg(long,global=true,value_parser=clap::value_parser!(u64).range(1..=300))]
     timeout: Option<u64>,
 }
@@ -56,9 +56,7 @@ enum Action {
         #[arg(long, conflicts_with = "check")]
         configure_shell: bool,
     },
-    /// Validate credentials, store them and enable Git signing.
-    Init,
-    /// Connect Git to an existing enrollment.
+    /// Require a fresh passphrase, sign and verify a challenge, then enable Git signing.
     Enable,
     /// Remove the managed Git include.
     Disable,
@@ -193,7 +191,7 @@ fn forget(s: &Store, p: &Profile) -> Result<()> {
     fs::remove_file(s.path(&p.key.fingerprint)?)?;
     Ok(())
 }
-fn init(s: &Store, cli: &Cli, hint: Option<&str>) -> Result<Value> {
+fn enable(s: &Store, cli: &Cli, hint: Option<&str>) -> Result<Value> {
     let target = git::target(cli.global)?;
     let tool = s.tool(cli.gpg_path.as_deref())?;
     let key = choice(cli, &tool.keys()?, hint)?;
@@ -203,25 +201,21 @@ fn init(s: &Store, cli: &Cli, hint: Option<&str>) -> Result<Value> {
     } else {
         None
     };
-    if let Some(prev) = &old
-        && prev.available(s)
-        && !cli.password_stdin
-        && cli.backend == "auto"
-        && cli.gpg_path.is_none()
-        && cli.timeout.is_none()
-    {
-        git::enable(s, &target, &key.fingerprint)?;
-        return Ok(
-            json!({"enabled":true,"backend":prev.backend,"fingerprint":key.fingerprint,"reused":true}),
-        );
-    }
+    // Keep the key's storage policy and timeout, but always prove access again.
     let pw = ask(cli)?;
     let mut p = Profile {
         key,
         tool,
         id: random()?,
-        backend: cli.backend.clone(),
-        seconds: cli.timeout.unwrap_or(15),
+        backend: cli
+            .backend
+            .clone()
+            .or_else(|| old.as_ref().map(|p| p.backend.clone()))
+            .unwrap_or_else(|| "auto".into()),
+        seconds: cli
+            .timeout
+            .or_else(|| old.as_ref().map(|p| p.seconds))
+            .unwrap_or(15),
         locked: false,
     };
     deadline(p.seconds + 20, cli.json);
@@ -297,13 +291,14 @@ fn manage(s: &Store, cli: &Cli) -> Result<Value> {
     if (cli.password_stdin
         && !matches!(
             cli.action,
-            Init | Unlock
+            Enable
+                | Unlock
                 | Agent {
                     operation: Operation::Start
                 }
         ))
-        || (cli.backend != "auto" && !matches!(cli.action, Init))
-        || (cli.gpg_path.is_some() && !matches!(cli.action, Init | Keys | Doctor))
+        || (cli.backend.is_some() && !matches!(cli.action, Enable))
+        || (cli.gpg_path.is_some() && !matches!(cli.action, Enable | Keys | Doctor))
     {
         return Err(Error::Invalid);
     }
@@ -333,16 +328,8 @@ fn manage(s: &Store, cli: &Cli) -> Result<Value> {
         Install {
             configure_shell, ..
         } => install::install(s, configure_shell),
-        Init => init(s, cli, hint.as_deref()),
+        Enable => enable(s, cli, hint.as_deref()),
         Keys => Ok(json!({"keys":s.tool(cli.gpg_path.as_deref())?.keys()?})),
-        Enable => {
-            let p = selected()?;
-            if !p.available(s) {
-                return Err(Error::Locked);
-            }
-            git::enable(s, &git::target(cli.global)?, &p.key.fingerprint)?;
-            Ok(json!({"enabled":true,"scope":scope(cli)}))
-        }
         Disable => {
             git::disable(s, &git::target(cli.global)?)?;
             Ok(json!({"disabled_scope":scope(cli)}))
@@ -455,7 +442,7 @@ fn main() {
     if (cli.non_interactive || cli.password_stdin)
         && matches!(
             cli.action,
-            Action::Init
+            Action::Enable
                 | Action::Unlock
                 | Action::Agent {
                     operation: Operation::Start
@@ -465,7 +452,7 @@ fn main() {
         deadline(cli.timeout.unwrap_or(15) + 30, cli.json);
     } else if !matches!(
         cli.action,
-        Action::Init
+        Action::Enable
             | Action::Unlock
             | Action::Agent {
                 operation: Operation::Start

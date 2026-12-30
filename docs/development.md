@@ -24,7 +24,7 @@ From the repository root, build for the desired target using its matching toolch
 
 ```sh
 cargo build --locked --release --target x86_64-pc-windows-msvc
-python scripts/package.py x86_64-pc-windows-msvc --tag v0.1.0
+python scripts/package.py x86_64-pc-windows-msvc --tag v0.2.0
 ```
 
 With an existing native build, pass `--binary target/release/signrelay.exe` or the corresponding Unix path. The script validates the tag, uses filtered Cargo metadata to generate a CycloneDX 1.5 dependency inventory, bundles documentation and third-party license files, then writes an archive, SBOM and SHA-256 list under dist. The inventory covers resolved Cargo dependencies, including build dependencies. It excludes external Git, GnuPG and OS libraries.
