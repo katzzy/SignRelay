@@ -34,9 +34,13 @@ Memory agents are detached from the CLI, but a session manager, service supervis
 
 ## Upgrade and removal
 
-Stop memory agents first. Replace the binary in place, then run `doctor` and `test`. Re-run enable for affected repositories after a path change. Managed includes use absolute paths. Git settings remain in their original scopes. Editing an included file can prevent safe removal.
+Stop memory agents first. Run `install` from the newly extracted release, then run `doctor` and `test`. The install receipt in the state directory records the destination, version, SHA-256 and PATH ownership. Keep the same SIGNRELAY_HOME. The installer refuses to replace an unrelated or externally changed executable. Re-run enable for affected repositories after a path change. New activations use the absolute installed path even when invoked from the download. Existing includes are unchanged until enabled again.
 
-Before removing the binary, run `signrelay uninstall` and inspect each Git scope. To delete stored credentials too, run `signrelay uninstall --purge` for each GnuPG namespace. This leaves the GPG keyring alone. Empty state directories and lock files can be removed after verifying that no other profiles remain.
+On Windows, the installer appends to the raw user PATH without expanding existing variables. A running terminal or IDE can retain its old environment. On Unix, `--configure-shell` consults SHELL and uses the default ~/.bashrc, ~/.zshrc, ~/.config/fish/conf.d/signrelay.fish or ~/.profile (sh, dash, ksh). For custom startup locations or shell login policies, add ~/.local/bin manually. Inspect any symlink or edited block before resolving a conflict.
+
+Run `signrelay install --check --json` to inspect installation status. `on_path` reports directory membership and `active` compares the first matching file in PATH. Aliases and shell caches can still affect resolution. Use `Get-Command signrelay -All` or `type -a signrelay` if needed.
+
+Run `signrelay uninstall` to restore Git settings, stop self-installation memory sessions and remove the managed binary and PATH changes. To delete stored credentials too, use `signrelay uninstall --purge` for the current GnuPG namespace. For multiple namespaces, forget additional keys before removing the executable. The GPG keyring stays intact.
 
 ## 中文速查
 

@@ -6,7 +6,27 @@ SignRelay 是一个用于 Git OpenPGP 自动签名的 Rust 命令行工具，支
 
 ## 安装和首次使用
 
-准备 Git 2.34+、GnuPG 2.4+ 及一个有密码保护的本地签名私钥。GnuPG 安装目录还需要包含 gpgconf 和 gpg-connect-agent。校验发布包的 SHA-256 后解压，将可执行文件放在稳定、可信且位于 PATH 中的目录。也可用 Rust 1.88+ 在源码根目录执行 `cargo install --locked --path .`。
+准备 Git 2.34+、GnuPG 2.4+ 及一个有密码保护的本地签名私钥。GnuPG 安装目录还需要包含 gpgconf 和 gpg-connect-agent。校验发布包的 SHA-256 后解压，在解压目录执行自安装命令，无需管理员权限。
+
+**Windows PowerShell**
+
+```powershell
+.\signrelay.exe install
+.\signrelay.exe install --check
+```
+
+安装目录为 `%LOCALAPPDATA%\Programs\SignRelay`。程序会写入当前用户的 PATH 并通知系统刷新。请重新打开终端。如果由 IDE 启动，可能还需重启 IDE。
+
+**macOS 和 Linux**
+
+```sh
+./signrelay install
+./signrelay install --check
+```
+
+安装目录为 `~/.local/bin`。如果它不在 PATH 中，可以手动添加，或运行 `./signrelay install --configure-shell` 允许程序向 Shell 启动文件追加带标记的配置。普通安装不会修改启动文件。
+
+升级时先停止内存代理，再从新版解压目录运行相同的安装命令。原仓库如果仍使用旧下载路径，请在删除旧文件前运行 `signrelay enable`，全局配置加 `--global`。也可以用 Rust 1.88+ 在源码根目录运行 `cargo install --locked --path .`，此时程序由 Cargo 管理。
 
 登录实际执行 Git 的主机，使用提交账户在目标仓库中运行以下命令。
 
@@ -50,6 +70,6 @@ git log -1 --show-signature
 - `signrelay lock` 锁定当前密钥并清理对应的 GPG 缓存，`signrelay unlock` 重新启用。
 - `signrelay disable` 移除当前仓库的托管配置。加 `--global` 移除全局配置。恢复后 Git 可能继续沿用原先的签名设置。
 - `signrelay forget --key 完整指纹` 删除该密钥在多个仓库间共享的凭据。
-- `signrelay uninstall` 恢复所有已登记仓库的配置。加 `--purge` 同时清除当前 GnuPG 主目录对应的凭据。最后再删除程序。
+- `signrelay uninstall` 恢复已登记的 Git 配置，移除自安装的程序及其添加的 PATH 配置，保留持久化凭据。加 `--purge` 同时清除当前 GnuPG 主目录对应的凭据。通过包管理器安装的程序仍需通过原包管理器卸载。
 
 更多信息请参阅[远程环境与故障排查](docs/operations.md)。采用 MIT 许可证。

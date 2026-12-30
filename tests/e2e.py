@@ -39,6 +39,22 @@ def commit(name, **kw):
 
 
 def exercise():
+    state = base/"state"
+    check = cli("install","--check")["data"]
+    assert not check["managed"] and not state.exists()
+    if not windows:
+        env["SHELL"] = "/bin/bash"
+        installed = base/".local/bin/signrelay"
+        assert Path(check["executable"]) == installed
+        profile = base/".bashrc"
+        profile.write_bytes(b"# previous")
+        assert cli("install")["data"]["installed"]
+        assert profile.read_bytes() == b"# previous"
+        assert cli("install","--configure-shell")["data"]["path_changed"]
+        assert not cli("install","--configure-shell")["data"]["path_changed"]
+        assert profile.read_bytes().count(b"SignRelay PATH begin") == 1
+        run("bash", "-c", 'source ~/.bashrc && source ~/.bashrc && signrelay --version')
+        profile.write_bytes(profile.read_bytes()+b"\n# later\n")
     git("init", "-q")
     git("config", "user.name", "SignRelay Test")
     git("config", "user.email", "ci@example.invalid")
@@ -55,6 +71,8 @@ def exercise():
     assert cli(*args, data=b"incorrect\n", ok=False)["error"]["code"] == "GPG"
     assert config.read_bytes() == original
     result = cli(*args, data=pw+b"\r\n")["data"]
+    if not windows:
+        assert Path(git("config","gpg.openpgp.program").decode().strip()) == installed
     print("init", result, flush=True)
     key = result["fingerprint"]
     assert result["backend"] == backend
@@ -125,7 +143,12 @@ def exercise():
     for path in (base/"state").glob("*"):
         if path.is_file() and path.suffix != ".running":
             assert pw not in path.read_bytes()
-    cli("uninstall","--purge")
+    if windows:
+        assert not cli("uninstall","--purge")["data"]["installation_removed"]
+    else:
+        run(installed,"uninstall","--purge")
+        assert not installed.exists()
+        assert profile.read_bytes() == b"# previous\n# later\n"
     assert not list((base/"state").glob("*.sealed"))
     assert not list((base/"state").glob("*.pid"))
     assert not list((base/"state").glob("*.scope"))

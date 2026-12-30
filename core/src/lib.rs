@@ -2,6 +2,7 @@
 pub mod agent;
 pub mod git;
 pub mod gpg;
+pub mod install;
 mod process;
 mod vault;
 
@@ -111,7 +112,7 @@ pub struct Store {
     pub ns: String,
 }
 impl Store {
-    pub fn open() -> Result<Self> {
+    pub fn directory() -> Result<PathBuf> {
         let root = env::var_os("SIGNRELAY_HOME")
             .map(PathBuf::from)
             .or_else(|| dirs::data_local_dir().map(|p| p.join("SignRelay")))
@@ -119,6 +120,10 @@ impl Store {
         if !root.is_absolute() || root.is_symlink() {
             return Err(Error::Invalid);
         }
+        Ok(root)
+    }
+    pub fn open() -> Result<Self> {
+        let root = Self::directory()?;
         let mut builder = fs::DirBuilder::new();
         builder.recursive(true);
         #[cfg(unix)]

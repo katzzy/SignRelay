@@ -4,6 +4,8 @@ Invoke the executable directly, without a shell, with a working directory inside
 
 | Command | Behavior |
 | --- | --- |
+| `install` | Copy this build to the per-user location and configure Windows user PATH. On Unix, `--configure-shell` opts into a marked startup block. Returns installation status plus `binary_changed` and `path_changed`. |
+| `install --check` | Read-only. Inspect `installed`, `managed`, `version`, `executable`, `path_configured`, `path_managed`, `on_path`, `active` and `hint`. A successful inspection can report an absent installation. |
 | `keys` | Returns `keys[]` with signing fingerprint, primary fingerprint, GnuPG keygrip and UID. UID comes from GPG colon output and can be escaped. |
 | `init` | Register and enable. Use `--key`, `--backend`, `--timeout`, `--gpg-path` and `--password-stdin` as needed. Reuses an available registration on ordinary repeated setup. |
 | `enable` / `disable` | Install or remove a managed Git include. Default scope is local. |
@@ -14,7 +16,7 @@ Invoke the executable directly, without a shell, with a working directory inside
 | `lock` / `unlock` | Block or resume signing. Supply a password to restart a memory session. Persistent unlock checks vault access. |
 | `agent start` / `agent stop` / `agent status` | Start, stop or query the selected memory profile. Start can take `--password-stdin`. |
 | `forget` | Delete one enrollment. Enabled repositories using it fail closed. |
-| `uninstall` | Restore all recorded scopes. With `--purge`, forget all registrations for the active GnuPG home. |
+| `uninstall` | Restore recorded scopes, remove the self-installed binary and undo owned PATH changes. Returns `installation_removed`. With `--purge`, forget all registrations for the active GnuPG home. |
 
 `--global` targets user Git settings. `--local` is the default and reads effective settings, including inherited values. A global configuration may be overridden inside a repository. `--key` takes a complete hexadecimal fingerprint. Use the exact signing subkey fingerprint when multiple keys match. After setup use the returned fingerprint, especially outside a repository or after disabling a scope. No private keys or passwords appear in responses.
 

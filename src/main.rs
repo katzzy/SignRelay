@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 use signrelay_core::{
-    Error, LIMIT, Password, Profile, Result, Store, agent, git, gpg, password, random,
+    Error, LIMIT, Password, Profile, Result, Store, agent, git, gpg, install, password, random,
 };
 use std::{
     env, fs,
@@ -47,6 +47,15 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Install this executable for the current user, independently of Git.
+    Install {
+        /// Report installation and PATH status without writing files.
+        #[arg(long)]
+        check: bool,
+        /// On Unix, add ~/.local/bin to the shell startup file if needed.
+        #[arg(long, conflicts_with = "check")]
+        configure_shell: bool,
+    },
     /// Validate credentials, store them and enable Git signing.
     Init,
     /// Connect Git to an existing enrollment.
@@ -71,7 +80,7 @@ enum Action {
     Sign,
     /// Sign a challenge and verify the result.
     Test,
-    /// Restore all managed Git scopes. Optionally delete current-home profiles.
+    /// Restore Git scopes and remove the self-installed program and PATH entry.
     Uninstall {
         #[arg(long)]
         purge: bool,
@@ -247,6 +256,42 @@ fn init(s: &Store, cli: &Cli, hint: Option<&str>) -> Result<Value> {
 fn scope(cli: &Cli) -> &'static str {
     if cli.global { "global" } else { "local" }
 }
+fn cleanup(s: &Store, purge: bool) -> Result<()> {
+    git::uninstall(s)?;
+    for item in fs::read_dir(&s.root)? {
+        let name = item?.file_name();
+        let name = name.to_string_lossy();
+        let Some((ns, key)) = name.strip_suffix(".json").and_then(|v| v.split_once('-')) else {
+            continue;
+        };
+        if ns.len() != 64
+            || !ns.bytes().all(|c| c.is_ascii_hexdigit())
+            || gpg::fingerprint(key).is_err()
+        {
+            continue;
+        }
+        if purge && ns == s.ns {
+            forget(s, &s.get(key)?)?;
+        } else if s.root.join("installation.json").exists() {
+            // Don't leave detached instances of the removed executable holding credentials.
+            let home = Store {
+                root: s.root.clone(),
+                ns: ns.to_owned(),
+            };
+            let p = home.get(key)?;
+            if p.backend == "memory" {
+                agent::stop(&home, &p)?
+            }
+        }
+    }
+    if purge {
+        let tool = s.root.join(format!("{}.tool", s.ns));
+        if tool.try_exists()? {
+            fs::remove_file(tool)?
+        }
+    }
+    Ok(())
+}
 fn manage(s: &Store, cli: &Cli) -> Result<Value> {
     use Action::*;
     if (cli.password_stdin
@@ -277,12 +322,17 @@ fn manage(s: &Store, cli: &Cli) -> Result<Value> {
     } else {
         Some(s.guard()?)
     };
-    let hint = cli
-        .key
-        .clone()
-        .or_else(|| git::config("user.signingkey", cli.global));
+    let hint = || {
+        cli.key
+            .clone()
+            .or_else(|| git::config("user.signingkey", cli.global))
+    };
+    let hint = std::cell::LazyCell::new(hint);
     let selected = || s.get(hint.as_deref().ok_or(Error::Key)?);
     match cli.action {
+        Install {
+            configure_shell, ..
+        } => install::install(s, configure_shell),
         Init => init(s, cli, hint.as_deref()),
         Keys => Ok(json!({"keys":s.tool(cli.gpg_path.as_deref())?.keys()?})),
         Enable => {
@@ -298,25 +348,12 @@ fn manage(s: &Store, cli: &Cli) -> Result<Value> {
             Ok(json!({"disabled_scope":scope(cli)}))
         }
         Uninstall { purge } => {
-            git::uninstall(s)?;
-            if purge {
-                for item in fs::read_dir(&s.root)? {
-                    let name = item?.file_name();
-                    let name = name.to_string_lossy();
-                    if let Some(key) = name
-                        .strip_prefix(&format!("{}-", s.ns))
-                        .and_then(|n| n.strip_suffix(".json"))
-                    {
-                        forget(s, &s.get(key)?)?
-                    }
-                }
-                let _ = fs::remove_file(s.root.join(format!("{}.tool", s.ns)));
-            }
-            Ok(json!({"restored":true,"purged":purge}))
+            let removed = install::uninstall(s, || cleanup(s, purge))?;
+            Ok(json!({"restored":true,"purged":purge,"installation_removed":removed}))
         }
         Status | Doctor => {
             let p = selected().ok();
-            let mut info = json!({"enabled":git::active(cli.global),"scope":scope(cli),"fingerprint":p.as_ref().map(|p|&p.key.fingerprint),"backend":p.as_ref().map(|p|&p.backend),"credential_available":p.as_ref().is_some_and(|p|p.available(s)),"locked":p.as_ref().map(|p|p.locked)});
+            let mut info = json!({"enabled":git::active(s,cli.global),"scope":scope(cli),"fingerprint":p.as_ref().map(|p|&p.key.fingerprint),"backend":p.as_ref().map(|p|&p.backend),"credential_available":p.as_ref().is_some_and(|p|p.available(s)),"locked":p.as_ref().map(|p|p.locked)});
             if matches!(cli.action, Doctor) {
                 let tool = s.tool(cli.gpg_path.as_deref())?;
                 info["gpg"] = json!({"path":tool.exe,"version":tool.version()?,"home":tool.home,"msys":tool.msys,"signing_keys":tool.keys()?.len()});
@@ -438,7 +475,12 @@ fn main() {
     ) {
         deadline(cli.timeout.unwrap_or(30), cli.json)
     }
-    match Store::open().and_then(|s| manage(&s, &cli)) {
+    let result = if matches!(cli.action, Action::Install { check: true, .. }) {
+        install::check()
+    } else {
+        Store::open().and_then(|s| manage(&s, &cli))
+    };
+    match result {
         Ok(data) if cli.json => println!("{}", json!({"schema_version":1,"ok":true,"data":data})),
         Ok(data) if !data.is_null() => {
             for (k, v) in data.as_object().unwrap() {

@@ -6,7 +6,14 @@ Sign Git commits over SSH, in a container or from a coding agent. SignRelay is a
 
 ## Get started
 
-Use Git 2.34+ and GnuPG 2.4+ with a local, passphrase-protected signing key. Install the matching release archive after checking its SHA-256 digest, or run `cargo install --locked --path .` from this repository with Rust 1.88+. Keep the executable at a stable, user-controlled path on PATH. GnuPG must include gpgconf and gpg-connect-agent.
+Use Git 2.34+ and GnuPG 2.4+ with a local, passphrase-protected signing key. GnuPG must include gpgconf and gpg-connect-agent. Verify the archive's SHA-256, extract it and run the installer as your normal user.
+
+| Platform | Install command | Destination |
+| --- | --- | --- |
+| Windows PowerShell | `.\signrelay.exe install` | `%LOCALAPPDATA%\Programs\SignRelay` |
+| macOS and Linux | `./signrelay install` | `~/.local/bin` |
+
+Windows setup updates user PATH and broadcasts a change notification. Unix users can opt into a startup file edit with `./signrelay install --configure-shell`. Reopen the terminal and run `signrelay install --check`. To upgrade, stop memory agents and run install from the new archive. For Cargo-managed installation use `cargo install --locked --path .` with Rust 1.88+ instead.
 
 Run these commands as the account that will commit, in the repository on the machine where Git runs.
 
@@ -50,6 +57,6 @@ With `memory`, run `signrelay unlock` after restart or agent exit. It can sign b
 - `signrelay lock` blocks the selected profile and clears its GnuPG cache. `signrelay unlock` reopens it.
 - `signrelay disable` removes the repository include. Use `--global` to remove the user-wide include. Inherited Git settings may still sign.
 - `signrelay forget --key FULL_FINGERPRINT` removes a credential shared across repositories.
-- `signrelay uninstall` removes managed includes across tracked repositories. Add `--purge` to also forget credentials for the current GnuPG home. Remove the executable last.
+- `signrelay uninstall` restores tracked Git scopes and removes the self-installed binary and owned PATH entry. Add `--purge` to also forget credentials for the current GnuPG home. Use the original package manager to remove package-managed binaries.
 
 See the [operations guide](docs/operations.md) for troubleshooting, upgrades, remote clients and platform-specific paths. MIT licensed.

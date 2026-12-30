@@ -76,8 +76,8 @@ fn slash(p: &Path) -> Result<String> {
 fn quote(p: &Path) -> Result<String> {
     Ok(slash(p)?.replace('\\', "\\\\").replace('"', "\\\""))
 }
-pub fn active(global: bool) -> bool {
-    let Ok(exe) = env::current_exe().and_then(|p| p.canonicalize()) else {
+pub fn active(s: &Store, global: bool) -> bool {
+    let Ok(exe) = crate::install::program(&s.root).and_then(|p| Ok(p.canonicalize()?)) else {
         return false;
     };
     config("gpg.openpgp.program", global)
@@ -158,7 +158,7 @@ pub fn enable(s: &Store, file: &Path, key: &str) -> Result<()> {
     let key = crate::gpg::fingerprint(key)?;
     let meta = record(s, file)?;
     let include = meta.with_extension("gitconfig");
-    let exe = env::current_exe()?;
+    let exe = crate::install::program(&s.root)?;
     let contents = format!(
         "[gpg]\n\tformat = openpgp\n[gpg \"openpgp\"]\n\tprogram = \"{}\"\n[commit]\n\tgpgSign = true\n[user]\n\tsigningKey = {key}!\n",
         quote(&exe)?
